@@ -26,7 +26,7 @@ func postJSON(t *testing.T, url string, body any) (*http.Response, []byte) {
 }
 
 func TestServerServesUI(t *testing.T) {
-	srv := httptest.NewServer(newServer())
+	srv := httptest.NewServer(newServer(serverOptions{}))
 	defer srv.Close()
 
 	for path, want := range map[string]string{
@@ -47,7 +47,7 @@ func TestServerServesUI(t *testing.T) {
 }
 
 func TestAPITriage(t *testing.T) {
-	srv := httptest.NewServer(newServer())
+	srv := httptest.NewServer(newServer(serverOptions{}))
 	defer srv.Close()
 
 	resp, data := postJSON(t, srv.URL+"/api/triage", map[string]any{"log": sampleLog, "top": 2})
@@ -75,7 +75,7 @@ func TestAPITriage(t *testing.T) {
 }
 
 func TestAPITriageRejectsBadInput(t *testing.T) {
-	srv := httptest.NewServer(newServer())
+	srv := httptest.NewServer(newServer(serverOptions{}))
 	defer srv.Close()
 
 	cases := []any{
@@ -93,7 +93,7 @@ func TestAPITriageRejectsBadInput(t *testing.T) {
 func TestAPIHealth(t *testing.T) {
 	target := newTestServer()
 	defer target.Close()
-	srv := httptest.NewServer(newServer())
+	srv := httptest.NewServer(newServer(serverOptions{}))
 	defer srv.Close()
 
 	resp, data := postJSON(t, srv.URL+"/api/health", map[string]any{
@@ -111,8 +111,31 @@ func TestAPIHealth(t *testing.T) {
 	}
 }
 
+func TestAPIHealthBlocksPrivateAddresses(t *testing.T) {
+	target := newTestServer() // listens on 127.0.0.1, a loopback address
+	defer target.Close()
+	srv := httptest.NewServer(newServer(serverOptions{BlockPrivate: true}))
+	defer srv.Close()
+
+	resp, data := postJSON(t, srv.URL+"/api/health", map[string]any{
+		"urls": []string{target.URL + "/ok", "http://10.0.0.1/", "http://169.254.169.254/latest/meta-data"},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d: %s", resp.StatusCode, data)
+	}
+	var out healthResponse
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range out.Results {
+		if r.OK || r.Error != errBlockedAddress.Error() {
+			t.Errorf("%s should be blocked, got %+v", r.URL, r)
+		}
+	}
+}
+
 func TestAPIHealthRejectsBadInput(t *testing.T) {
-	srv := httptest.NewServer(newServer())
+	srv := httptest.NewServer(newServer(serverOptions{}))
 	defer srv.Close()
 
 	tooMany := make([]string, maxHealthURLs+1)

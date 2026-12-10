@@ -9,10 +9,12 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -27,9 +29,18 @@ const (
 	maxHealthURLs   = 25
 )
 
+// serverOptions controls behaviour that differs between local use and a
+// public deployment.
+type serverOptions struct {
+	// BlockPrivate stops the health checker from calling loopback, private
+	// and link-local addresses. Turn it on for any public deployment so the
+	// site cannot be used to probe the host's internal network (SSRF).
+	BlockPrivate bool
+}
+
 // newServer wires up the routes. It is separate from runServe so tests can
 // exercise the real handlers with httptest.
-func newServer() http.Handler {
+func newServer(opts serverOptions) http.Handler {
 	static, err := fs.Sub(embedded, "web")
 	if err != nil {
 		panic(err) // only possible if the embed directive is wrong
@@ -42,8 +53,45 @@ func newServer() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("POST /api/triage", handleTriage)
-	mux.HandleFunc("POST /api/health", handleHealth)
+	mux.HandleFunc("POST /api/health", func(w http.ResponseWriter, r *http.Request) {
+		handleHealth(w, r, opts)
+	})
 	return logRequests(mux)
+}
+
+// errBlockedAddress is returned when a health check targets a private address
+// while BlockPrivate is on.
+var errBlockedAddress = errors.New("blocked: private and local addresses cannot be checked from this server")
+
+// publicOnlyDialer refuses connections to non-public IPs. The check runs on the
+// resolved IP right before connecting, so DNS tricks and redirects can't
+// bypass it.
+func publicOnlyDialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{
+		Timeout: timeout,
+		Control: func(network, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			ip := net.ParseIP(host)
+			if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() ||
+				ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() {
+				return errBlockedAddress
+			}
+			return nil
+		},
+	}
+}
+
+func newHealthClient(timeout time.Duration, blockPrivate bool) *http.Client {
+	if !blockPrivate {
+		return &http.Client{Timeout: timeout}
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil // a proxy would hide the real destination from the check
+	transport.DialContext = publicOnlyDialer(timeout).DialContext
+	return &http.Client{Timeout: timeout, Transport: transport}
 }
 
 func handleSample(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +160,7 @@ type healthResponse struct {
 	Slow    int           `json:"slow"`
 }
 
-func handleHealth(w http.ResponseWriter, r *http.Request) {
+func handleHealth(w http.ResponseWriter, r *http.Request, opts serverOptions) {
 	var req healthRequest
 	if !decodeJSON(w, r, &req) {
 		return
@@ -144,8 +192,13 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	timeout := clampDuration(req.TimeoutMS, 5000, 500, 15000)
 	slow := clampDuration(req.SlowMS, 1000, 0, 15000)
 
-	client := &http.Client{Timeout: timeout}
+	client := newHealthClient(timeout, opts.BlockPrivate)
 	results := CheckAll(r.Context(), client, urls, 8, slow)
+	for i := range results {
+		if strings.Contains(results[i].Error, errBlockedAddress.Error()) {
+			results[i].Error = errBlockedAddress.Error() // hide Go's long wrapped dial error
+		}
+	}
 
 	resp := healthResponse{Results: results, Total: len(results)}
 	for _, res := range results {
@@ -228,6 +281,7 @@ func runServe(args []string, out io.Writer) error {
 		defaultAddr = ":" + port
 	}
 	addr := flags.String("addr", defaultAddr, "address to listen on")
+	blockPrivate := flags.Bool("block-private", false, "refuse health checks to private/local addresses (use on public deployments)")
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: logtriage serve [flags]")
 		flags.PrintDefaults()
@@ -241,7 +295,7 @@ func runServe(args []string, out io.Writer) error {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           newServer(),
+		Handler:           newServer(serverOptions{BlockPrivate: *blockPrivate}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

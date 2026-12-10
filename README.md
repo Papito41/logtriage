@@ -33,11 +33,13 @@ Requests are limited to 10 MB and 25 URLs, and invalid input returns `400` with 
 
 ### Deploy (Render)
 
-Create a **Web Service** from this repository with:
-- Build command: `go build -o logtriage .`
-- Start command: `./logtriage serve`
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Papito41/logtriage)
 
-The server listens on the `PORT` environment variable automatically.
+The included `render.yaml` builds the app and starts it with `./logtriage serve -block-private`. The server listens on the `PORT` environment variable automatically.
+
+### Security
+
+On a public deployment, `-block-private` stops the API health checker from reaching loopback, private-network and cloud-metadata addresses, which prevents server-side request forgery (SSRF). The check runs on the **resolved IP right before connecting**, so DNS tricks and redirects can't get around it. Without the flag (the default for local use) you can check `localhost` services while developing.
 
 ## Command line
 
