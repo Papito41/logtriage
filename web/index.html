@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>logtriage · find what's broken, fast</title>
+  <meta name="description" content="Group similar log errors into ranked patterns and check API health concurrently. Built in Go.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">▲</span>
+      <span class="name">logtriage</span>
+    </div>
+    <p class="tagline">Find what's broken, fast. Log triage and API health checks, built in Go.</p>
+  </header>
+
+  <main>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" role="tab" aria-selected="true" data-tab="triage">Log Triage</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="health">API Health</button>
+    </nav>
+
+    <!-- ===== LOG TRIAGE ===== -->
+    <section id="panel-triage" class="panel" role="tabpanel">
+      <div class="card">
+        <h2>Paste or upload a log</h2>
+        <p class="hint">Plain text, logfmt and JSON logs work. Similar errors are grouped, so
+          <code>user 42 not found</code> and <code>user 97 not found</code> count as one problem.</p>
+
+        <label id="dropzone" class="dropzone" for="logfile">
+          <input type="file" id="logfile" accept=".log,.txt,.json,.jsonl,text/plain">
+          <span><strong>Drop a log file here</strong> or click to choose one</span>
+          <span id="filename" class="filename"></span>
+        </label>
+
+        <textarea id="logtext" rows="10" spellcheck="false"
+          placeholder="2026-03-01 10:00:04 ERROR database timeout after 5000ms connecting to 10.0.3.12:5432"></textarea>
+
+        <div class="controls">
+          <label>Minimum level
+            <select id="minlevel">
+              <option value="all">All</option>
+              <option value="info">Info</option>
+              <option value="warn" selected>Warn</option>
+              <option value="error">Error</option>
+              <option value="fatal">Fatal</option>
+            </select>
+          </label>
+          <label>Show top
+            <input type="number" id="top" value="20" min="1" max="200">
+          </label>
+          <div class="spacer"></div>
+          <button class="btn ghost" id="sample">Load sample log</button>
+          <button class="btn ghost" id="clear">Clear</button>
+          <button class="btn primary" id="analyze">Analyze log</button>
+        </div>
+        <p id="triage-error" class="error" hidden></p>
+      </div>
+
+      <div id="triage-results" hidden>
+        <div class="stats" id="levelstats"></div>
+        <div class="card">
+          <h2 id="groups-title">Issue groups</h2>
+          <div class="table-wrap">
+            <table class="groups">
+              <thead>
+                <tr><th>#</th><th>Count</th><th>Level</th><th>Pattern</th><th>First seen</th><th>Last seen</th></tr>
+              </thead>
+              <tbody id="groups"></tbody>
+            </table>
+          </div>
+          <p class="hint">Click a row to see a real example line.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== API HEALTH ===== -->
+    <section id="panel-health" class="panel" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Check API endpoints</h2>
+        <p class="hint">One URL per line (max 25). All endpoints are checked at the same time using Go goroutines.</p>
+        <textarea id="urls" rows="6" spellcheck="false">https://go.dev
+https://www.google.com
+https://example.com/this-page-does-not-exist</textarea>
+        <div class="controls">
+          <label>Slow after (ms)
+            <input type="number" id="slowms" value="1000" min="0" max="15000" step="100">
+          </label>
+          <label>Timeout (ms)
+            <input type="number" id="timeoutms" value="5000" min="500" max="15000" step="500">
+          </label>
+          <div class="spacer"></div>
+          <button class="btn primary" id="check">Check endpoints</button>
+        </div>
+        <p id="health-error" class="error" hidden></p>
+      </div>
+
+      <div id="health-results" hidden>
+        <div class="stats" id="healthstats"></div>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="health">
+              <thead>
+                <tr><th>Result</th><th>Status</th><th>Latency</th><th>URL</th><th>Detail</th></tr>
+              </thead>
+              <tbody id="healthrows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Built with Go (standard library only) · <code>net/http</code>, goroutines, <code>embed</code>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

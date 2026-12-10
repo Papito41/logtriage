@@ -1,0 +1,21 @@
+2026-03-01 09:59:58 INFO server started on port 8080
+2026-03-01 10:00:01 INFO GET /api/orders 200 34ms
+2026-03-01 10:00:02 ERROR payment declined for customer amy@example.com (order 7781)
+2026-03-01 10:00:03 WARN slow query took 1250ms: SELECT * FROM orders WHERE id = 7781
+2026-03-01 10:00:04 ERROR database timeout after 5000ms connecting to 10.0.3.12:5432
+2026-03-01 10:00:05 INFO GET /api/users 200 12ms
+2026-03-01 10:00:06 ERROR database timeout after 5000ms connecting to 10.0.3.14:5432
+{"level":"error","time":"2026-03-01T10:00:07Z","msg":"upstream call failed","error":"GET https://billing.internal/v2/invoices/551 returned 502"}
+2026-03-01 10:00:08 ERROR payment declined for customer bob@test.org (order 7790)
+2026-03-01 10:00:09 WARN retrying request 3f2b1c9a-1111-2222-3333-444455556666 (attempt 2/3)
+{"level":"error","time":"2026-03-01T10:00:10Z","msg":"upstream call failed","error":"GET https://billing.internal/v2/invoices/560 returned 502"}
+2026-03-01 10:00:11 ERROR database timeout after 5000ms connecting to 10.0.3.12:5432
+2026-03-01 10:00:12 WARN retrying request 0a0b0c0d-aaaa-bbbb-cccc-ddddeeeeffff (attempt 3/3)
+time=2026-03-01T10:00:13Z level=warn msg="cache miss rate high" rate=42%
+2026-03-01 10:00:14 ERROR database timeout after 5000ms connecting to 10.0.3.14:5432
+2026-03-01 10:00:15 FATAL out of memory: cannot allocate 512MB
+goroutine 1 [running]:
+main.main()
+2026-03-01 10:00:20 INFO server started on port 8080
+2026-03-01 10:00:21 ERROR payment declined for customer cy@example.org (order 7802)
+2026-03-01 10:00:22 INFO GET /api/orders 200 29ms

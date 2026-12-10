@@ -1,0 +1,7 @@
+# Built binaries
+logtriage
+logtriage.exe
+*.exe
+
+# Local tool settings
+.claude/
